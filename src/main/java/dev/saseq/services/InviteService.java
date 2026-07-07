@@ -1,5 +1,9 @@
 package dev.saseq.services;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.saseq.services.support.DiscordApiClient;
+import dev.saseq.services.support.DiscordApiResponse;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Invite;
@@ -10,19 +14,27 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
 public class InviteService {
 
     private final JDA jda;
+    private final DiscordApiClient discordApiClient;
+    private final ObjectMapper objectMapper;
 
     @Value("${DISCORD_GUILD_ID:}")
     private String defaultGuildId;
 
-    public InviteService(JDA jda) {
+    public InviteService(JDA jda, DiscordApiClient discordApiClient, ObjectMapper objectMapper) {
         this.jda = jda;
+        this.discordApiClient = discordApiClient;
+        this.objectMapper = objectMapper;
     }
 
     private String resolveGuildId(String guildId) {
@@ -89,6 +101,49 @@ public class InviteService {
                 "\n  • Max Age: " + (invite.getMaxAge() == 0 ? "Never expires" : invite.getMaxAge() + "s") +
                 "\n  • Max Uses: " + (invite.getMaxUses() == 0 ? "Unlimited" : invite.getMaxUses()) +
                 "\n  • Temporary: " + invite.isTemporary();
+    }
+
+    @Tool(name = "create_role_granting_invite", description = "Create an invite that grants one or more roles when Discord permits role-granting invites")
+    public String createRoleGrantingInvite(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "ID of the channel the invite directs to") String channelId,
+            @ToolParam(description = "Comma-separated or newline-separated role IDs to grant") String roleIds,
+            @ToolParam(description = "Duration in seconds before expiry", required = false) String maxAge,
+            @ToolParam(description = "Max number of uses", required = false) String maxUses,
+            @ToolParam(description = "Whether members get temporary membership", required = false) String temporary,
+            @ToolParam(description = "Force creation of a unique invite code", required = false) String unique,
+            @ToolParam(description = "Reason for audit log", required = false) String reason) {
+        validateChannelId(channelId);
+        List<String> parsedRoleIds = parseDelimited(roleIds);
+        if (parsedRoleIds.isEmpty()) {
+            throw new IllegalArgumentException("roleIds cannot be empty");
+        }
+        Map<String, Object> payload = buildInvitePayload(maxAge, maxUses, temporary, unique);
+        payload.put("role_ids", parsedRoleIds);
+        DiscordApiResponse response = discordApiClient.request("POST", "/channels/" + channelId + "/invites", Map.of(), payload, reason);
+        return "Created role-granting invite for channel " + channelId + ":\n" + response.body();
+    }
+
+    @Tool(name = "create_targeted_invite", description = "Create a targeted invite for a provided CSV list of user IDs when Discord permits targeted community invites")
+    public String createTargetedInvite(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "ID of the channel the invite directs to") String channelId,
+            @ToolParam(description = "Comma-separated or newline-separated user IDs") String userIds,
+            @ToolParam(description = "Duration in seconds before expiry", required = false) String maxAge,
+            @ToolParam(description = "Max number of uses", required = false) String maxUses,
+            @ToolParam(description = "Whether members get temporary membership", required = false) String temporary,
+            @ToolParam(description = "Force creation of a unique invite code", required = false) String unique,
+            @ToolParam(description = "Reason for audit log", required = false) String reason) {
+        validateChannelId(channelId);
+        List<String> parsedUserIds = parseDelimited(userIds);
+        if (parsedUserIds.isEmpty()) {
+            throw new IllegalArgumentException("userIds cannot be empty");
+        }
+        Map<String, Object> payload = buildInvitePayload(maxAge, maxUses, temporary, unique);
+        Map<String, String> fields = Map.of("payload_json", toJson(payload));
+        Map<String, byte[]> files = Map.of("target_users_file", buildUserCsv(parsedUserIds).getBytes(StandardCharsets.UTF_8));
+        DiscordApiResponse response = discordApiClient.multipart("POST", "/channels/" + channelId + "/invites", Map.of(), fields, files, reason);
+        return "Created targeted invite for channel " + channelId + ":\n" + response.body();
     }
 
     @Tool(name = "list_invites", description = "List all active invites on the server with their statistics")
@@ -158,5 +213,67 @@ public class InviteService {
             sb.append(" | Total Members: ").append(invite.getGuild() != null ? invite.getGuild().getMemberCount() : "N/A");
         }
         return sb.toString();
+    }
+
+    private Map<String, Object> buildInvitePayload(String maxAge, String maxUses, String temporary, String unique) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        putInteger(payload, "max_age", maxAge);
+        putInteger(payload, "max_uses", maxUses);
+        putBoolean(payload, "temporary", temporary);
+        putBoolean(payload, "unique", unique);
+        return payload;
+    }
+
+    private void validateChannelId(String channelId) {
+        if (channelId == null || channelId.isBlank()) {
+            throw new IllegalArgumentException("channelId cannot be null");
+        }
+    }
+
+    private void putInteger(Map<String, Object> payload, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            payload.put(key, Integer.parseInt(value.trim()));
+        }
+    }
+
+    private void putBoolean(Map<String, Object> payload, String key, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        String normalized = value.trim().toLowerCase();
+        if (normalized.equals("true")) {
+            payload.put(key, true);
+            return;
+        }
+        if (normalized.equals("false")) {
+            payload.put(key, false);
+            return;
+        }
+        throw new IllegalArgumentException(key + " must be true or false");
+    }
+
+    private List<String> parseDelimited(String value) {
+        List<String> values = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return values;
+        }
+        for (String part : value.split("[,\\r\\n]+")) {
+            if (!part.isBlank()) {
+                values.add(part.trim());
+            }
+        }
+        return values;
+    }
+
+    private String buildUserCsv(List<String> userIds) {
+        return "user_id\n" + String.join("\n", userIds) + "\n";
+    }
+
+    private String toJson(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Could not serialize invite payload");
+        }
     }
 }

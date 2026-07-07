@@ -1,21 +1,24 @@
 package dev.saseq.configs;
 
-import dev.saseq.services.DiscordService;
-import dev.saseq.services.MessageService;
-import dev.saseq.services.UserService;
-import dev.saseq.services.ChannelService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.saseq.services.CategoryService;
-import dev.saseq.services.WebhookService;
-import dev.saseq.services.ThreadService;
-import dev.saseq.services.ModerationService;
-import dev.saseq.services.RoleService;
-import dev.saseq.services.VoiceChannelService;
-import dev.saseq.services.ScheduledEventService;
-import dev.saseq.services.InviteService;
 import dev.saseq.services.ChannelPermissionService;
+import dev.saseq.services.ChannelService;
+import dev.saseq.services.DiscordService;
 import dev.saseq.services.EmojiService;
 import dev.saseq.services.ForumService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.saseq.services.GuildSettingsService;
+import dev.saseq.services.InviteService;
+import dev.saseq.services.MessageService;
+import dev.saseq.services.ModerationService;
+import dev.saseq.services.OnboardingService;
+import dev.saseq.services.RoleService;
+import dev.saseq.services.ScheduledEventService;
+import dev.saseq.services.ThreadService;
+import dev.saseq.services.UserService;
+import dev.saseq.services.VoiceChannelService;
+import dev.saseq.services.WebhookService;
+import dev.saseq.services.WelcomeScreenService;
 import dev.saseq.services.support.DiscordApiClient;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -43,7 +46,10 @@ public class DiscordMcpConfig {
                                              InviteService inviteService,
                                              ChannelPermissionService channelPermissionService,
                                              EmojiService emojiService,
-                                             ForumService forumService) {
+                                             ForumService forumService,
+                                             GuildSettingsService guildSettingsService,
+                                             WelcomeScreenService welcomeScreenService,
+                                             OnboardingService onboardingService) {
         return MethodToolCallbackProvider.builder().toolObjects(
                 discordService,
                 messageService,
@@ -59,7 +65,10 @@ public class DiscordMcpConfig {
                 inviteService,
                 channelPermissionService,
                 emojiService,
-                forumService
+                forumService,
+                guildSettingsService,
+                welcomeScreenService,
+                onboardingService
         ).build();
     }
 
@@ -80,4 +89,3 @@ public class DiscordMcpConfig {
                 .awaitReady();
     }
 }
-
