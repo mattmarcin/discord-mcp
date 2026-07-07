@@ -3,6 +3,8 @@ package dev.saseq.configs;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.saseq.services.AdvancedChannelService;
 import dev.saseq.services.AdvancedMessageService;
+import dev.saseq.services.ApplicationEmojiService;
+import dev.saseq.services.ApplicationService;
 import dev.saseq.services.AuditLogService;
 import dev.saseq.services.AutoModerationService;
 import dev.saseq.services.CategoryService;
@@ -10,7 +12,9 @@ import dev.saseq.services.ChannelPermissionService;
 import dev.saseq.services.ChannelService;
 import dev.saseq.services.DiscordService;
 import dev.saseq.services.EmojiService;
+import dev.saseq.services.EntitlementService;
 import dev.saseq.services.ForumService;
+import dev.saseq.services.GuildPlanningService;
 import dev.saseq.services.GuildSettingsService;
 import dev.saseq.services.GuildTemplateService;
 import dev.saseq.services.IntegrationService;
@@ -20,15 +24,19 @@ import dev.saseq.services.MessageService;
 import dev.saseq.services.ModerationService;
 import dev.saseq.services.OnboardingService;
 import dev.saseq.services.PollService;
+import dev.saseq.services.RoleConnectionMetadataService;
 import dev.saseq.services.RoleService;
 import dev.saseq.services.ScheduledEventService;
+import dev.saseq.services.SkuService;
 import dev.saseq.services.SoundboardService;
 import dev.saseq.services.StageInstanceService;
 import dev.saseq.services.StickerService;
+import dev.saseq.services.SubscriptionService;
 import dev.saseq.services.ThreadManagementService;
 import dev.saseq.services.ThreadService;
 import dev.saseq.services.UserService;
 import dev.saseq.services.VoiceChannelService;
+import dev.saseq.services.VoiceStateService;
 import dev.saseq.services.WebhookService;
 import dev.saseq.services.WelcomeScreenService;
 import dev.saseq.services.support.DiscordApiClient;
@@ -73,7 +81,15 @@ public class DiscordMcpConfig {
                                              StickerService stickerService,
                                              SoundboardService soundboardService,
                                              StageInstanceService stageInstanceService,
-                                             GuildTemplateService guildTemplateService) {
+                                             GuildTemplateService guildTemplateService,
+                                             ApplicationService applicationService,
+                                             ApplicationEmojiService applicationEmojiService,
+                                             RoleConnectionMetadataService roleConnectionMetadataService,
+                                             EntitlementService entitlementService,
+                                             SkuService skuService,
+                                             SubscriptionService subscriptionService,
+                                             VoiceStateService voiceStateService,
+                                             GuildPlanningService guildPlanningService) {
         return MethodToolCallbackProvider.builder().toolObjects(
                 discordService,
                 messageService,
@@ -104,7 +120,15 @@ public class DiscordMcpConfig {
                 stickerService,
                 soundboardService,
                 stageInstanceService,
-                guildTemplateService
+                guildTemplateService,
+                applicationService,
+                applicationEmojiService,
+                roleConnectionMetadataService,
+                entitlementService,
+                skuService,
+                subscriptionService,
+                voiceStateService,
+                guildPlanningService
         ).build();
     }
 

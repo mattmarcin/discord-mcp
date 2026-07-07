@@ -50,6 +50,10 @@ export SPRING_PROFILES_ACTIVE=http
 >
 > Discord's `GUILD_EXPRESSIONS` gateway intent is optional for expression cache and expression event behavior.
 > Sticker and soundboard REST tools can still receive server-side permission errors when the bot lacks `CREATE_GUILD_EXPRESSIONS` or `MANAGE_GUILD_EXPRESSIONS`.
+> Application, commerce, role connection metadata, application emoji, and voice state tools use Discord bot token REST routes.
+> Raw user OAuth tokens, incoming interactions, application commands, Social SDK, RPC, and voice media transport are intentionally not exposed as MCP tools.
+> Voice state patch tools follow Discord stage-channel caveats and do not disconnect users.
+> Guild planning tools are non-destructive by design and reject delete or remove operations in layout plans.
 
 #### 2) Run the Docker container
 ```bash
@@ -419,6 +423,45 @@ Remote MCP Connector:
 - [`create_emoji`](): Upload a new custom emoji to the server (base64 or image URL, max 256KB)
 - [`edit_emoji`](): Edit an existing emoji's name or role restrictions
 - [`delete_emoji`](): Permanently delete a custom emoji from the server
+
+#### Application and Commerce APIs
+- [`get_current_application`](): Get the current bot application object
+- [`edit_current_application`](): Edit allowed fields on the current bot application
+- [`list_application_emojis`](): List application-owned emojis
+- [`get_application_emoji`](): Get an application-owned emoji
+- [`create_application_emoji`](): Create an application-owned emoji from image data
+- [`edit_application_emoji`](): Edit an application-owned emoji name
+- [`delete_application_emoji`](): Delete an application-owned emoji
+- [`get_application_role_connection_metadata`](): Get application role connection metadata records
+- [`update_application_role_connection_metadata`](): Replace application role connection metadata records
+- [`list_entitlements`](): List application entitlements with Discord filters
+- [`get_entitlement`](): Get an application entitlement
+- [`consume_entitlement`](): Consume an entitlement
+- [`create_test_entitlement`](): Create a test entitlement
+- [`delete_test_entitlement`](): Delete a test entitlement
+- [`list_skus`](): List SKUs for an application
+- [`list_subscriptions`](): List subscriptions for a SKU and required user ID
+- [`get_subscription`](): Get a subscription by SKU and subscription ID
+
+#### Voice State REST APIs
+- [`list_voice_regions`](): List Discord voice regions
+- [`get_current_user_voice_state`](): Get the bot user's guild voice state
+- [`get_user_voice_state`](): Get a user's guild voice state
+- [`modify_current_user_voice_state`](): Modify the bot user's guild stage voice state
+- [`modify_user_voice_state`](): Modify another user's guild stage voice state when Discord permits it
+
+#### Agent-Safe Guild Planning
+- [`export_guild_snapshot`](): Export an agent-readable guild configuration snapshot
+- [`diff_guild_snapshot`](): Compare two guild snapshot JSON documents
+- [`preview_guild_layout_plan`](): Validate a non-destructive guild layout plan without mutation
+- [`apply_guild_layout_plan`](): Apply a non-destructive guild layout plan and return before/after diff
+- [`ensure_role`](): Ensure a role exists without destructive changes
+- [`ensure_category`](): Ensure a category exists without destructive changes
+- [`ensure_text_channel`](): Ensure a text channel exists without destructive changes
+- [`ensure_voice_channel`](): Ensure a voice channel exists without destructive changes
+- [`ensure_permission_overwrite`](): Ensure a channel permission overwrite exists without destructive changes
+- [`ensure_community_setup`](): Ensure Community setup fields without destructive changes
+- [`ensure_onboarding_setup`](): Ensure onboarding setup fields without destructive changes
 
 >If `DISCORD_GUILD_ID` is set, the `guildId` parameter becomes optional for all tools above.
 
