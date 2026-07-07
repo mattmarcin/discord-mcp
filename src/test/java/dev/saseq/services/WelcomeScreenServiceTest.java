@@ -42,4 +42,3 @@ class WelcomeScreenServiceTest {
         return (Map<String, Object>) request.body();
     }
 }
-
