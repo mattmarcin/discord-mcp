@@ -120,7 +120,7 @@ Produces MCP tools `get_guild_audit_log`, `list_auto_moderation_rules`, `get_aut
 
 **Acceptance criteria:**
 
-1. Audit log reads support `userId`, `actionType`, `targetId`, `before`, `after`, and `limit`.
+1. Audit log reads support Discord-documented filters `userId`, `actionType`, `before`, `after`, and `limit`.
 2. AutoMod tools support list, get, create, edit, and delete.
 3. AutoMod tools accept trigger metadata and action metadata as JSON strings and return Discord validation errors clearly.
 4. Member tools support get, list, search, and role member counts.
@@ -143,7 +143,15 @@ Produces MCP tools `get_guild_audit_log`, `list_auto_moderation_rules`, `get_aut
 **Verify with:** `mvn test -Dtest=AuditLogServiceTest,AutoModerationServiceTest,MemberAdminServiceTest,IntegrationServiceTest,ModerationServiceExtendedTest` exits with `BUILD SUCCESS`.
 `mvn -DskipTests package` exits with `BUILD SUCCESS`.
 
-- [ ] implemented, reviewed, complete
+- [x] implemented, reviewed, complete
+
+Task 3 ledger: implementation commit `9d28ec7`.
+Task 3 review: reviewer Carver found incorrect prune payload shape, incomplete page-local role counts, missing advanced role safeguards, missing bulk-ban confirmation, unsupported audit-log `target_id`, and unsupported AutoMod edit `trigger_type`.
+Task 3 fixes: all reviewer findings were amended into `9d28ec7`, with `targetId` removed because Discord does not expose a `target_id` audit-log query parameter.
+Task 3 verification: `mvn test -Dtest=AuditLogServiceTest,AutoModerationServiceTest,MemberAdminServiceTest,IntegrationServiceTest,ModerationServiceExtendedTest,RoleServiceAdvancedTest` exited with `BUILD SUCCESS` and ran 18 tests.
+Task 3 verification: `mvn test` exited with `BUILD SUCCESS` and ran 48 tests.
+Task 3 verification: `mvn -DskipTests package` exited with `BUILD SUCCESS`.
+Task 3 verification: `git diff --check` exited clean.
 
 ### Task 4: Advanced Channels, Media Channels, Messages, Threads, Pins, Reactions, Polls, and Webhooks
 
