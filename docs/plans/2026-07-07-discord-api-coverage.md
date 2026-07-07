@@ -192,7 +192,14 @@ Produces MCP tools `set_voice_channel_status`, `follow_announcement_channel`, `t
 **Verify with:** `mvn test -Dtest=AdvancedChannelServiceTest,AdvancedMessageServiceTest,ThreadManagementServiceTest,PollServiceTest,WebhookServiceExtendedTest` exits with `BUILD SUCCESS`.
 `mvn -DskipTests package` exits with `BUILD SUCCESS`.
 
-- [ ] implemented, reviewed, complete
+- [x] implemented, reviewed, complete
+
+Task 4 ledger: implementation commit `7645767`.
+Task 4 review: reviewer Euler found strict-validation gaps in bulk channel position parsing for `position` and `lock_permissions`.
+Task 4 fixes: the accepted finding was amended into `7645767`, and reviewer Godel approved the re-review with no blocking findings.
+Task 4 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd test '-Dtest=AdvancedChannelServiceTest,AdvancedMessageServiceTest,ThreadManagementServiceTest,PollServiceTest,WebhookServiceExtendedTest'` exited with `BUILD SUCCESS` and ran 12 tests.
+Task 4 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd -DskipTests package` exited with `BUILD SUCCESS`.
+Task 4 verification: `git diff --check` exited clean.
 
 ### Task 5: Stickers, Soundboard, Stage Instances, Templates, and Scheduled Event Completion
 
