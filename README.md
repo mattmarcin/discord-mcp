@@ -44,6 +44,10 @@ export SPRING_PROFILES_ACTIVE=http
 > 
 > When provided, it sets a default Discord server ID so any tool that accepts a `guildId` parameter can omit it.
 
+> [!IMPORTANT]
+> Discord's `MESSAGE_CONTENT` privileged intent affects message read tools.
+> If the bot is not allowed to receive message content, `read_messages` and `read_private_messages` may return message metadata without full message bodies.
+
 #### 2) Run the Docker container
 ```bash
 docker run -d -i \

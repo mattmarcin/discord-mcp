@@ -1,6 +1,8 @@
 package dev.saseq.configs;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.saseq.services.AdvancedChannelService;
+import dev.saseq.services.AdvancedMessageService;
 import dev.saseq.services.AuditLogService;
 import dev.saseq.services.AutoModerationService;
 import dev.saseq.services.CategoryService;
@@ -16,8 +18,10 @@ import dev.saseq.services.MemberAdminService;
 import dev.saseq.services.MessageService;
 import dev.saseq.services.ModerationService;
 import dev.saseq.services.OnboardingService;
+import dev.saseq.services.PollService;
 import dev.saseq.services.RoleService;
 import dev.saseq.services.ScheduledEventService;
+import dev.saseq.services.ThreadManagementService;
 import dev.saseq.services.ThreadService;
 import dev.saseq.services.UserService;
 import dev.saseq.services.VoiceChannelService;
@@ -57,7 +61,11 @@ public class DiscordMcpConfig {
                                              AuditLogService auditLogService,
                                              AutoModerationService autoModerationService,
                                              MemberAdminService memberAdminService,
-                                             IntegrationService integrationService) {
+                                             IntegrationService integrationService,
+                                             AdvancedChannelService advancedChannelService,
+                                             ThreadManagementService threadManagementService,
+                                             AdvancedMessageService advancedMessageService,
+                                             PollService pollService) {
         return MethodToolCallbackProvider.builder().toolObjects(
                 discordService,
                 messageService,
@@ -80,7 +88,11 @@ public class DiscordMcpConfig {
                 auditLogService,
                 autoModerationService,
                 memberAdminService,
-                integrationService
+                integrationService,
+                advancedChannelService,
+                threadManagementService,
+                advancedMessageService,
+                pollService
         ).build();
     }
 
