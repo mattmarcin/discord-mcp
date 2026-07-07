@@ -235,10 +235,18 @@ Produces MCP tools `get_sticker`, `list_sticker_packs`, `get_sticker_pack`, `lis
 **Verify with:** `mvn test -Dtest=StickerServiceTest,SoundboardServiceTest,StageInstanceServiceTest,GuildTemplateServiceTest,ScheduledEventServiceExtendedTest` exits with `BUILD SUCCESS`.
 `mvn -DskipTests package` exits with `BUILD SUCCESS`.
 
-- [ ] implemented, reviewed, complete
+- [x] implemented, reviewed, complete
+
+Task 5 ledger: implementation commit `91568ab`.
+Task 5 review: reviewer Hegel found that scheduled-event status changes used the JDA path without audit reasons and Task 5 path IDs were not validated as snowflakes.
+Task 5 fixes: the accepted findings were amended into `91568ab`, with status changes moved to REST PATCH and path ID validation added across the new services.
+Task 5 review: reviewer Banach approved the re-review with no blocking findings; the low stale-code note was cleaned up and the affected scheduled-event tests were rerun.
+Task 5 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd test '-Dtest=StickerServiceTest,SoundboardServiceTest,StageInstanceServiceTest,GuildTemplateServiceTest,ScheduledEventServiceExtendedTest'` exited with `BUILD SUCCESS` and ran 11 tests.
+Task 5 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd test '-Dtest=ScheduledEventServiceExtendedTest'` exited with `BUILD SUCCESS` and ran 3 tests after stale-code cleanup.
+Task 5 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd -DskipTests package` exited with `BUILD SUCCESS`.
+Task 5 verification: `git diff --check` exited clean.
 
 ### Task 6: Application APIs, Agent-Safe Planning Tools, Documentation, and Coverage Matrix
-
 **Agent:** implementer
 
 **Files:** create `src/main/java/dev/saseq/services/ApplicationService.java`, create `src/main/java/dev/saseq/services/ApplicationEmojiService.java`, create `src/main/java/dev/saseq/services/RoleConnectionMetadataService.java`, create `src/main/java/dev/saseq/services/EntitlementService.java`, create `src/main/java/dev/saseq/services/SkuService.java`, create `src/main/java/dev/saseq/services/SubscriptionService.java`, create `src/main/java/dev/saseq/services/VoiceStateService.java`, create `src/main/java/dev/saseq/services/GuildPlanningService.java`, modify `src/main/java/dev/saseq/configs/DiscordMcpConfig.java`, modify `README.md`, create `docs/discord-api-coverage.md`, create `src/test/java/dev/saseq/services/ApplicationServiceTest.java`, create `src/test/java/dev/saseq/services/ApplicationEmojiServiceTest.java`, create `src/test/java/dev/saseq/services/RoleConnectionMetadataServiceTest.java`, create `src/test/java/dev/saseq/services/EntitlementServiceTest.java`, create `src/test/java/dev/saseq/services/SkuServiceTest.java`, create `src/test/java/dev/saseq/services/SubscriptionServiceTest.java`, create `src/test/java/dev/saseq/services/VoiceStateServiceTest.java`, create `src/test/java/dev/saseq/services/GuildPlanningServiceTest.java`.
