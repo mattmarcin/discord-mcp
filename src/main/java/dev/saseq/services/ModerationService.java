@@ -1,5 +1,8 @@
 package dev.saseq.services;
 
+import dev.saseq.services.support.DiscordApiClient;
+import dev.saseq.services.support.DiscordApiResponse;
+import dev.saseq.services.support.GuildResolver;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
@@ -13,6 +16,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -21,12 +27,16 @@ import java.util.stream.Collectors;
 public class ModerationService {
 
     private final JDA jda;
+    private final DiscordApiClient discordApiClient;
+    private final GuildResolver guildResolver;
 
     @Value("${DISCORD_GUILD_ID:}")
     private String defaultGuildId;
 
-    public ModerationService(JDA jda) {
+    public ModerationService(JDA jda, DiscordApiClient discordApiClient, GuildResolver guildResolver) {
         this.jda = jda;
+        this.discordApiClient = discordApiClient;
+        this.guildResolver = guildResolver;
     }
 
     private String resolveGuildId(String guildId) {
@@ -243,6 +253,143 @@ public class ModerationService {
                             .collect(Collectors.joining("\n"));
         } catch (InsufficientPermissionException e) {
             throw new IllegalArgumentException("Bot lacks permission to view ban list");
+        }
+    }
+
+    @Tool(name = "get_ban", description = "Get a single ban by user ID")
+    public String getBan(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "User ID") String userId) {
+        String resolvedGuildId = guildResolver.resolveGuildId(guildId);
+        require(userId, "userId");
+        return discordApiClient.request("GET", "/guilds/" + resolvedGuildId + "/bans/" + userId.trim(), Map.of(), null, null).body();
+    }
+
+    @Tool(name = "bulk_ban", description = "Bulk ban up to 200 users after explicit confirmation")
+    public String bulkBan(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "Comma-separated or newline-separated user IDs") String userIds,
+            @ToolParam(description = "Duration in seconds for which to delete messages", required = false) String deleteMessageSeconds,
+            @ToolParam(description = "Reason for audit log", required = false) String reason,
+            @ToolParam(description = "Must be exactly CONFIRM") String confirm) {
+        if (!"CONFIRM".equals(confirm)) {
+            throw new IllegalArgumentException("bulk_ban requires confirm to be exactly CONFIRM");
+        }
+        String resolvedGuildId = guildResolver.resolveGuildId(guildId);
+        List<String> parsedUserIds = parseDelimited(userIds);
+        if (parsedUserIds.isEmpty()) {
+            throw new IllegalArgumentException("userIds cannot be empty");
+        }
+        if (parsedUserIds.size() > 200) {
+            throw new IllegalArgumentException("bulk_ban supports at most 200 user IDs");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("user_ids", parsedUserIds);
+        if (deleteMessageSeconds != null && !deleteMessageSeconds.isBlank()) {
+            int seconds = Integer.parseInt(deleteMessageSeconds.trim());
+            if (seconds < 0 || seconds > 604800) {
+                throw new IllegalArgumentException("deleteMessageSeconds must be between 0 and 604800");
+            }
+            payload.put("delete_message_seconds", seconds);
+        }
+        DiscordApiResponse response = discordApiClient.request("POST", "/guilds/" + resolvedGuildId + "/bulk-ban", Map.of(), payload, reason);
+        return "Bulk ban requested for " + parsedUserIds.size() + " users in guild " + resolvedGuildId + ":\n" + response.body();
+    }
+
+    @Tool(name = "get_prune_count", description = "Preview how many members would be pruned")
+    public String getPruneCount(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "Number of inactive days", required = false) String days,
+            @ToolParam(description = "Comma-separated role IDs to include", required = false) String includeRoles) {
+        String resolvedGuildId = guildResolver.resolveGuildId(guildId);
+        Map<String, String> query = pruneQuery(days, includeRoles);
+        return discordApiClient.request("GET", "/guilds/" + resolvedGuildId + "/prune", query, null, null).body();
+    }
+
+    @Tool(name = "begin_prune", description = "Begin a guild prune after explicit confirmation")
+    public String beginPrune(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "Number of inactive days", required = false) String days,
+            @ToolParam(description = "Whether Discord should compute the prune count", required = false) String computePruneCount,
+            @ToolParam(description = "Comma-separated role IDs to include", required = false) String includeRoles,
+            @ToolParam(description = "Reason for audit log", required = false) String reason,
+            @ToolParam(description = "Must be exactly CONFIRM") String confirm) {
+        if (!"CONFIRM".equals(confirm)) {
+            throw new IllegalArgumentException("begin_prune requires confirm to be exactly CONFIRM");
+        }
+        String resolvedGuildId = guildResolver.resolveGuildId(guildId);
+        Map<String, Object> payload = prunePayload(days, computePruneCount, includeRoles);
+        DiscordApiResponse response = discordApiClient.request("POST", "/guilds/" + resolvedGuildId + "/prune", Map.of(), payload, reason);
+        return "Started guild prune for " + resolvedGuildId + ":\n" + response.body();
+    }
+
+    private Map<String, String> pruneQuery(String days, String includeRoles) {
+        Map<String, String> query = new LinkedHashMap<>();
+        Integer parsedDays = parsePruneDays(days);
+        if (parsedDays != null) {
+            query.put("days", String.valueOf(parsedDays));
+        }
+        List<String> roleIds = parseDelimited(includeRoles);
+        if (!roleIds.isEmpty()) {
+            query.put("include_roles", String.join(",", roleIds));
+        }
+        return query;
+    }
+
+    private Map<String, Object> prunePayload(String days, String computePruneCount, String includeRoles) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        Integer parsedDays = parsePruneDays(days);
+        if (parsedDays != null) {
+            payload.put("days", parsedDays);
+        }
+        if (computePruneCount != null && !computePruneCount.isBlank()) {
+            payload.put("compute_prune_count", parseBoolean(computePruneCount, "computePruneCount"));
+        }
+        List<String> roleIds = parseDelimited(includeRoles);
+        if (!roleIds.isEmpty()) {
+            payload.put("include_roles", roleIds);
+        }
+        return payload;
+    }
+
+    private Integer parsePruneDays(String days) {
+        if (days == null || days.isBlank()) {
+            return null;
+        }
+        int parsedDays = Integer.parseInt(days.trim());
+        if (parsedDays < 1 || parsedDays > 30) {
+            throw new IllegalArgumentException("days must be between 1 and 30");
+        }
+        return parsedDays;
+    }
+
+    private List<String> parseDelimited(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of();
+        }
+        List<String> values = new ArrayList<>();
+        for (String part : value.split("[,\\r\\n]+")) {
+            if (!part.isBlank()) {
+                values.add(part.trim());
+            }
+        }
+        return values;
+    }
+
+    private Boolean parseBoolean(String value, String name) {
+        String normalized = value.trim().toLowerCase();
+        if (normalized.equals("true")) {
+            return true;
+        }
+        if (normalized.equals("false")) {
+            return false;
+        }
+        throw new IllegalArgumentException(name + " must be true or false");
+    }
+
+    private void require(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " cannot be null");
         }
     }
 }

@@ -1,6 +1,8 @@
 package dev.saseq.configs;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.saseq.services.AuditLogService;
+import dev.saseq.services.AutoModerationService;
 import dev.saseq.services.CategoryService;
 import dev.saseq.services.ChannelPermissionService;
 import dev.saseq.services.ChannelService;
@@ -8,7 +10,9 @@ import dev.saseq.services.DiscordService;
 import dev.saseq.services.EmojiService;
 import dev.saseq.services.ForumService;
 import dev.saseq.services.GuildSettingsService;
+import dev.saseq.services.IntegrationService;
 import dev.saseq.services.InviteService;
+import dev.saseq.services.MemberAdminService;
 import dev.saseq.services.MessageService;
 import dev.saseq.services.ModerationService;
 import dev.saseq.services.OnboardingService;
@@ -49,7 +53,11 @@ public class DiscordMcpConfig {
                                              ForumService forumService,
                                              GuildSettingsService guildSettingsService,
                                              WelcomeScreenService welcomeScreenService,
-                                             OnboardingService onboardingService) {
+                                             OnboardingService onboardingService,
+                                             AuditLogService auditLogService,
+                                             AutoModerationService autoModerationService,
+                                             MemberAdminService memberAdminService,
+                                             IntegrationService integrationService) {
         return MethodToolCallbackProvider.builder().toolObjects(
                 discordService,
                 messageService,
@@ -68,7 +76,11 @@ public class DiscordMcpConfig {
                 forumService,
                 guildSettingsService,
                 welcomeScreenService,
-                onboardingService
+                onboardingService,
+                auditLogService,
+                autoModerationService,
+                memberAdminService,
+                integrationService
         ).build();
     }
 

@@ -1,5 +1,10 @@
 package dev.saseq.services;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.saseq.services.support.DiscordApiClient;
+import dev.saseq.services.support.GuildResolver;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
@@ -13,6 +18,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.awt.Color;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -20,12 +27,18 @@ import java.util.stream.Collectors;
 public class RoleService {
 
     private final JDA jda;
+    private final DiscordApiClient discordApiClient;
+    private final GuildResolver guildResolver;
+    private final ObjectMapper objectMapper;
 
     @Value("${DISCORD_GUILD_ID:}")
     private String defaultGuildId;
 
-    public RoleService(JDA jda) {
+    public RoleService(JDA jda, DiscordApiClient discordApiClient, GuildResolver guildResolver, ObjectMapper objectMapper) {
         this.jda = jda;
+        this.discordApiClient = discordApiClient;
+        this.guildResolver = guildResolver;
+        this.objectMapper = objectMapper;
     }
 
     private String resolveGuildId(String guildId) {
@@ -69,8 +82,8 @@ public class RoleService {
                                         "  • Permissions: %s",
                                 role.getName(),
                                 role.getId(),
-                                role.getColor() != null ? "#" + Integer.toHexString(role.getColor().getRGB()).substring(2).toUpperCase() : "None",
-                                role.getColorRaw(),
+                                formatRoleColor(role),
+                                role.getColors().getPrimaryRaw(),
                                 role.getPosition(),
                                 role.isHoisted(),
                                 role.isMentionable(),
@@ -136,7 +149,7 @@ public class RoleService {
                             "• Permissions: %s",
                     newRole.getName(),
                     newRole.getId(),
-                    newRole.getColorRaw(),
+                    newRole.getColors().getPrimaryRaw(),
                     newRole.isHoisted(),
                     newRole.isMentionable(),
                     newRole.getPermissionsRaw()
@@ -225,7 +238,7 @@ public class RoleService {
                             "• Permissions: %s",
                     role.getName(),
                     role.getId(),
-                    role.getColorRaw(),
+                    role.getColors().getPrimaryRaw(),
                     role.isHoisted(),
                     role.isMentionable(),
                     role.getPermissionsRaw()
@@ -408,5 +421,127 @@ public class RoleService {
         } catch (InsufficientPermissionException e) {
             throw new IllegalArgumentException("Bot lacks permission to manage roles on this server");
         }
+    }
+
+    private String formatRoleColor(Role role) {
+        Color primaryColor = role.getColors().getPrimary();
+        return primaryColor != null ? "#" + Integer.toHexString(primaryColor.getRGB()).substring(2).toUpperCase() : "None";
+    }
+
+    @Tool(name = "modify_role_positions", description = "Bulk update role positions")
+    public String modifyRolePositions(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "Role position payload JSON array") String positionsJson,
+            @ToolParam(description = "Reason for audit log", required = false) String reason) {
+        String resolvedGuildId = guildResolver.resolveGuildId(guildId);
+        JsonNode positions = parseJson(positionsJson, "positionsJson", true);
+        return discordApiClient.request("PATCH", "/guilds/" + resolvedGuildId + "/roles", Map.of(), positions, reason).body();
+    }
+
+    @Tool(name = "edit_role_advanced", description = "Edit role fields exposed by Discord REST including icon, unicode emoji, and colors object")
+    public String editRoleAdvanced(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "Role ID") String roleId,
+            @ToolParam(description = "New role name", required = false) String name,
+            @ToolParam(description = "Permissions bitfield string", required = false) String permissions,
+            @ToolParam(description = "Color integer", required = false) String color,
+            @ToolParam(description = "Colors JSON object", required = false) String colorsJson,
+            @ToolParam(description = "Whether role is hoisted", required = false) String hoist,
+            @ToolParam(description = "Whether role is mentionable", required = false) String mentionable,
+            @ToolParam(description = "Role icon image data", required = false) String icon,
+            @ToolParam(description = "Unicode emoji", required = false) String unicodeEmoji,
+            @ToolParam(description = "Reason for audit log", required = false) String reason) {
+        String resolvedGuildId = guildResolver.resolveGuildId(guildId);
+        if (roleId == null || roleId.isBlank()) {
+            throw new IllegalArgumentException("roleId cannot be null");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        putString(payload, "name", name);
+        putString(payload, "permissions", permissions);
+        putInteger(payload, "color", color);
+        if (colorsJson != null) {
+            payload.put("colors", parseJson(colorsJson, "colorsJson", false));
+        }
+        putBoolean(payload, "hoist", hoist);
+        putBoolean(payload, "mentionable", mentionable);
+        putNullable(payload, "icon", icon);
+        putNullable(payload, "unicode_emoji", unicodeEmoji);
+        if (payload.isEmpty()) {
+            throw new IllegalArgumentException("At least one role field must be provided");
+        }
+        ensureRoleManageableForRest(resolvedGuildId, roleId.trim());
+        return discordApiClient.request("PATCH", "/guilds/" + resolvedGuildId + "/roles/" + roleId.trim(), Map.of(), payload, reason).body();
+    }
+
+    private void ensureRoleManageableForRest(String guildId, String roleId) {
+        if (jda == null) {
+            return;
+        }
+        Guild guild = jda.getGuildById(guildId);
+        if (guild == null) {
+            throw new IllegalArgumentException("Discord server not found by guildId");
+        }
+        Role role = guild.getRoleById(roleId);
+        if (role == null) {
+            throw new IllegalArgumentException("Role not found by roleId");
+        }
+        if (role.isPublicRole()) {
+            throw new IllegalArgumentException("Cannot edit the @everyone role directly. This operation is risky and restricted.");
+        }
+        if (!guild.getSelfMember().canInteract(role)) {
+            throw new IllegalArgumentException("Cannot manage this role - it is higher in the hierarchy than the bot's highest role");
+        }
+    }
+
+    private JsonNode parseJson(String json, String fieldName, boolean requireArray) {
+        if (json == null || json.isBlank()) {
+            throw new IllegalArgumentException(fieldName + " cannot be null");
+        }
+        try {
+            JsonNode node = objectMapper.readTree(json);
+            if (requireArray && !node.isArray()) {
+                throw new IllegalArgumentException(fieldName + " must be a JSON array");
+            }
+            if (!requireArray && !node.isObject()) {
+                throw new IllegalArgumentException(fieldName + " must be a JSON object");
+            }
+            return node;
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException(fieldName + " must be valid JSON");
+        }
+    }
+
+    private void putString(Map<String, Object> payload, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            payload.put(key, value.trim());
+        }
+    }
+
+    private void putNullable(Map<String, Object> payload, String key, String value) {
+        if (value != null) {
+            payload.put(key, value.isBlank() ? null : value.trim());
+        }
+    }
+
+    private void putInteger(Map<String, Object> payload, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            payload.put(key, Integer.parseInt(value.trim()));
+        }
+    }
+
+    private void putBoolean(Map<String, Object> payload, String key, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        String normalized = value.trim().toLowerCase();
+        if (normalized.equals("true")) {
+            payload.put(key, true);
+            return;
+        }
+        if (normalized.equals("false")) {
+            payload.put(key, false);
+            return;
+        }
+        throw new IllegalArgumentException(key + " must be true or false");
     }
 }
