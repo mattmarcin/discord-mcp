@@ -100,7 +100,14 @@ Produces MCP tools `get_guild_settings`, `edit_guild_settings`, `set_community_f
 **Verify with:** `mvn test -Dtest=GuildSettingsServiceTest,WelcomeScreenServiceTest,OnboardingServiceTest,CommunityInviteServiceTest` exits with `BUILD SUCCESS`.
 `mvn -DskipTests package` exits with `BUILD SUCCESS`.
 
-- [ ] implemented, reviewed, complete
+- [x] implemented, reviewed, complete
+
+Task 2 ledger: implementation commit `2de1258`.
+Task 2 review: reviewer Descartes found targeted invite multipart contract issues, unsafe guild feature replacement, advanced onboarding count handling, `ADMINISTRATOR` permission handling, and EOF whitespace issues.
+Task 2 fixes: all reviewer findings were amended into `2de1258` before completion.
+Task 2 verification: `mvn test -Dtest=GuildSettingsServiceTest,WelcomeScreenServiceTest,OnboardingServiceTest,CommunityInviteServiceTest` exited with `BUILD SUCCESS` and ran 12 tests.
+Task 2 verification: `mvn -DskipTests package` exited with `BUILD SUCCESS`.
+Task 2 verification: `git diff --check` exited clean after EOF whitespace cleanup.
 
 ### Task 3: Audit Logs, Auto Moderation, Integrations, Member Administration, and Moderation Depth
 
