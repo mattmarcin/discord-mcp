@@ -1,5 +1,7 @@
 package dev.saseq.services;
 
+import dev.saseq.services.support.DiscordApiClient;
+import dev.saseq.services.support.GuildResolver;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
@@ -12,19 +14,25 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
 public class ScheduledEventService {
 
     private final JDA jda;
+    private final DiscordApiClient discordApiClient;
+    private final GuildResolver guildResolver;
 
     @Value("${DISCORD_GUILD_ID:}")
     private String defaultGuildId;
 
-    public ScheduledEventService(JDA jda) {
+    public ScheduledEventService(JDA jda, DiscordApiClient discordApiClient, GuildResolver guildResolver) {
         this.jda = jda;
+        this.discordApiClient = discordApiClient;
+        this.guildResolver = guildResolver;
     }
 
     private String resolveGuildId(String guildId) {
@@ -86,6 +94,23 @@ public class ScheduledEventService {
         return sb.toString();
     }
 
+    @Tool(name = "get_guild_scheduled_event", description = "Get one scheduled event from a Discord server")
+    public String getGuildScheduledEvent(
+            @ToolParam(description = "Discord server ID", required = false) String guildId,
+            @ToolParam(description = "Discord scheduled event ID") String eventId,
+            @ToolParam(description = "Whether to include interested user count", required = false) String withUserCount) {
+        String resolvedGuildId = requireSnowflake(guildResolver.resolveGuildId(guildId), "guildId");
+        String resolvedEventId = requireSnowflake(eventId, "eventId");
+        Map<String, String> query = new LinkedHashMap<>();
+        putBooleanQuery(query, "with_user_count", withUserCount);
+        return discordApiClient.request(
+                "GET",
+                "/guilds/" + resolvedGuildId + "/scheduled-events/" + resolvedEventId,
+                query,
+                null,
+                null).body();
+    }
+
     @Tool(name = "create_guild_scheduled_event", description = "Schedule a new event on the server (voice, stage, or external)")
     public String createScheduledEvent(
             @ToolParam(description = "Discord server ID", required = false) String guildId,
@@ -139,7 +164,8 @@ public class ScheduledEventService {
             @ToolParam(description = "New name", required = false) String name,
             @ToolParam(description = "New description", required = false) String description,
             @ToolParam(description = "New ISO8601 start time", required = false) String scheduledStartTime,
-            @ToolParam(description = "New location (for External events)", required = false) String location) {
+            @ToolParam(description = "New location (for External events)", required = false) String location,
+            @ToolParam(description = "Reason for audit log when changing status", required = false) String reason) {
 
         Guild guild = getGuild(guildId);
         ScheduledEvent event = getEvent(guild, eventId);
@@ -150,16 +176,20 @@ public class ScheduledEventService {
         if (scheduledStartTime != null && !scheduledStartTime.isEmpty()) manager.setStartTime(parseTime(scheduledStartTime));
         if (location != null && !location.isEmpty()) manager.setLocation(location);
         if (status != null && !status.isEmpty()) {
-            manager.setStatus(switch (Integer.parseInt(status)) {
-                case 1 -> ScheduledEvent.Status.SCHEDULED;
-                case 2 -> ScheduledEvent.Status.ACTIVE;
-                case 3 -> ScheduledEvent.Status.COMPLETED;
-                case 4 -> ScheduledEvent.Status.CANCELED;
-                default -> throw new IllegalArgumentException("status must be 1 (Scheduled), 2 (Active), 3 (Completed), or 4 (Canceled)");
-            });
+            int targetStatus = parseStatusValue(status);
+            validateStatusTransition(statusValue(event.getStatus()), targetStatus);
+            Map<String, Object> payload = Map.of("status", targetStatus);
+            discordApiClient.request(
+                    "PATCH",
+                    "/guilds/" + requireSnowflake(resolveGuildId(guildId), "guildId") + "/scheduled-events/" + requireSnowflake(eventId, "eventId"),
+                    Map.of(),
+                    payload,
+                    reason);
         }
 
-        manager.complete();
+        if (name != null && !name.isEmpty() || description != null && !description.isEmpty() || scheduledStartTime != null && !scheduledStartTime.isEmpty() || location != null && !location.isEmpty()) {
+            manager.complete();
+        }
         return "Successfully updated scheduled event: " + event.getName() + " (ID: " + event.getId() + ")";
     }
 
@@ -240,5 +270,64 @@ public class ScheduledEventService {
                             return sb.toString();
                         })
                         .collect(Collectors.joining("\n"));
+    }
+
+    static void validateStatusTransition(int currentStatus, int targetStatus) {
+        validateStatusValue(currentStatus);
+        validateStatusValue(targetStatus);
+        if (currentStatus == 1 && (targetStatus == 2 || targetStatus == 4)) {
+            return;
+        }
+        if (currentStatus == 2 && targetStatus == 3) {
+            return;
+        }
+        throw new IllegalArgumentException("Invalid scheduled event status transition from " + currentStatus + " to " + targetStatus);
+    }
+
+    private static void validateStatusValue(int status) {
+        if (status < 1 || status > 4) {
+            throw new IllegalArgumentException("status must be 1 (Scheduled), 2 (Active), 3 (Completed), or 4 (Canceled)");
+        }
+    }
+
+    private int parseStatusValue(String status) {
+        int parsed = Integer.parseInt(status.trim());
+        validateStatusValue(parsed);
+        return parsed;
+    }
+
+    private int statusValue(ScheduledEvent.Status status) {
+        return switch (status) {
+            case SCHEDULED -> 1;
+            case ACTIVE -> 2;
+            case COMPLETED -> 3;
+            case CANCELED -> 4;
+            default -> throw new IllegalArgumentException("Unsupported scheduled event status: " + status);
+        };
+    }
+
+    private String requireSnowflake(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " cannot be null");
+        }
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d+")) {
+            throw new IllegalArgumentException(name + " must be a Discord snowflake");
+        }
+        return trimmed;
+    }
+    private void putBooleanQuery(Map<String, String> query, String key, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        if (value.trim().equalsIgnoreCase("true")) {
+            query.put(key, "true");
+            return;
+        }
+        if (value.trim().equalsIgnoreCase("false")) {
+            query.put(key, "false");
+            return;
+        }
+        throw new IllegalArgumentException(key + " must be true or false");
     }
 }

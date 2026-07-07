@@ -12,6 +12,7 @@ import dev.saseq.services.DiscordService;
 import dev.saseq.services.EmojiService;
 import dev.saseq.services.ForumService;
 import dev.saseq.services.GuildSettingsService;
+import dev.saseq.services.GuildTemplateService;
 import dev.saseq.services.IntegrationService;
 import dev.saseq.services.InviteService;
 import dev.saseq.services.MemberAdminService;
@@ -21,6 +22,9 @@ import dev.saseq.services.OnboardingService;
 import dev.saseq.services.PollService;
 import dev.saseq.services.RoleService;
 import dev.saseq.services.ScheduledEventService;
+import dev.saseq.services.SoundboardService;
+import dev.saseq.services.StageInstanceService;
+import dev.saseq.services.StickerService;
 import dev.saseq.services.ThreadManagementService;
 import dev.saseq.services.ThreadService;
 import dev.saseq.services.UserService;
@@ -65,7 +69,11 @@ public class DiscordMcpConfig {
                                              AdvancedChannelService advancedChannelService,
                                              ThreadManagementService threadManagementService,
                                              AdvancedMessageService advancedMessageService,
-                                             PollService pollService) {
+                                             PollService pollService,
+                                             StickerService stickerService,
+                                             SoundboardService soundboardService,
+                                             StageInstanceService stageInstanceService,
+                                             GuildTemplateService guildTemplateService) {
         return MethodToolCallbackProvider.builder().toolObjects(
                 discordService,
                 messageService,
@@ -92,7 +100,11 @@ public class DiscordMcpConfig {
                 advancedChannelService,
                 threadManagementService,
                 advancedMessageService,
-                pollService
+                pollService,
+                stickerService,
+                soundboardService,
+                stageInstanceService,
+                guildTemplateService
         ).build();
     }
 

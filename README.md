@@ -47,6 +47,9 @@ export SPRING_PROFILES_ACTIVE=http
 > [!IMPORTANT]
 > Discord's `MESSAGE_CONTENT` privileged intent affects message read tools.
 > If the bot is not allowed to receive message content, `read_messages` and `read_private_messages` may return message metadata without full message bodies.
+>
+> Discord's `GUILD_EXPRESSIONS` gateway intent is optional for expression cache and expression event behavior.
+> Sticker and soundboard REST tools can still receive server-side permission errors when the bot lacks `CREATE_GUILD_EXPRESSIONS` or `MANAGE_GUILD_EXPRESSIONS`.
 
 #### 2) Run the Docker container
 ```bash
