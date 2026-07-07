@@ -290,7 +290,17 @@ Produces MCP tools `get_current_application`, `edit_current_application`, `list_
 `mvn -DskipTests package` exits with `BUILD SUCCESS`.
 `git diff --name-only` does not include `CHANGELOG.md`.
 
-- [ ] implemented, reviewed, complete
+- [x] implemented, reviewed, complete
+
+Task 6 ledger: implementation commit `8e3dad7`.
+Task 6 review: reviewer Erdos found a high-risk permission overwrite preservation bug, a required `user_id` subscription query gap, and misleading current-user voice-state disconnect behavior.
+Task 6 fixes: the accepted findings were committed in `8e3dad7`; `ensure_permission_overwrite` now preserves omitted allow and deny values, `list_subscriptions` requires `userId`, and current-user voice state omits blank `channelId` instead of sending `channel_id: null`.
+Task 6 review: reviewer Locke re-reviewed the staged fixes and found no remaining issues in those three areas.
+Task 6 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd test '-Dtest=ApplicationServiceTest,ApplicationEmojiServiceTest,RoleConnectionMetadataServiceTest,EntitlementServiceTest,SkuServiceTest,SubscriptionServiceTest,VoiceStateServiceTest,GuildPlanningServiceTest'` exited with `BUILD SUCCESS` and ran 12 tests before review fixes.
+Task 6 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd test '-Dtest=GuildPlanningServiceTest,SubscriptionServiceTest,VoiceStateServiceTest'` exited with `BUILD SUCCESS` and ran 10 tests after review fixes.
+Task 6 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd test` exited with `BUILD SUCCESS` and ran 86 tests.
+Task 6 verification: `C:\tmp\apache-maven-3.9.16\bin\mvn.cmd -DskipTests package` exited with `BUILD SUCCESS`.
+Task 6 verification: `git diff --cached --check` exited clean before commit.
 
 
 
