@@ -57,7 +57,13 @@ Documentation includes a coverage matrix that classifies implemented, intentiona
 **Verify with:** `mvn test -Dtest=DiscordApiClientTest,PermissionParserTest,GuildResolverTest` exits with `BUILD SUCCESS`.
 `mvn -DskipTests package` exits with `BUILD SUCCESS`.
 
-- [ ] implemented, reviewed, complete
+- [x] implemented, reviewed, complete
+
+Task 1 ledger: implementation commit `19ff4d8`.
+Task 1 review: reviewer Nash found base URI preservation, token redaction, Discord permission name handling, rate-limit metadata preservation, and audit reason encoding issues.
+Task 1 fixes: all reviewer findings were amended into `19ff4d8` before completion.
+Task 1 verification: `mvn test -Dtest=DiscordApiClientTest,PermissionParserTest,GuildResolverTest` exited with `BUILD SUCCESS` and ran 18 tests.
+Task 1 verification: `mvn -DskipTests package` exited with `BUILD SUCCESS`.
 
 ### Task 2: Server Setup MVP for Guild Settings, Community, Welcome Screen, Onboarding, and Community Invites
 
