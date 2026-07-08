@@ -100,17 +100,19 @@ public class AdvancedMessageService {
         return discordApiClient.request("POST", "/channels/" + channelId.trim() + "/messages/" + messageId.trim() + "/crosspost", Map.of(), null, null).body();
     }
 
-    @Tool(name = "bulk_delete_messages", description = "Bulk delete 2-100 messages from a guild channel")
+    @Tool(name = "bulk_delete_messages", description = "Bulk delete 2-100 messages from a guild channel after exact CONFIRM confirmation")
     public String bulkDeleteMessages(
             @ToolParam(description = "Discord channel ID") String channelId,
             @ToolParam(description = "Comma-separated or newline-separated Discord message IDs") String messageIds,
+            @ToolParam(description = "Exact confirmation token: CONFIRM") String confirmation,
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
-        require(channelId, "channelId");
+        String resolvedChannelId = requireSnowflake(channelId, "channelId");
         List<String> ids = parseBulkDeleteIds(messageIds);
+        requireConfirmation(confirmation);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("messages", ids);
-        discordApiClient.request("POST", "/channels/" + channelId.trim() + "/messages/bulk-delete", Map.of(), payload, reason);
-        return "Bulk deleted " + ids.size() + " messages from channel " + channelId.trim() + ".";
+        discordApiClient.request("POST", "/channels/" + resolvedChannelId + "/messages/bulk-delete", Map.of(), payload, reason);
+        return "Bulk deleted " + ids.size() + " messages from channel " + resolvedChannelId + ".";
     }
 
     @Tool(name = "list_channel_pins", description = "List channel pins with the current Discord pins endpoint")
@@ -269,7 +271,7 @@ public class AdvancedMessageService {
 
     private void rejectOldSnowflake(String id, Instant oldestAllowed) {
         if (!id.matches("\\d+")) {
-            return;
+            throw new IllegalArgumentException("messages must contain Discord snowflakes");
         }
         try {
             long snowflake = Long.parseLong(id);
@@ -394,6 +396,20 @@ public class AdvancedMessageService {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
+    private void requireConfirmation(String confirmation) {
+        if (!"CONFIRM".equals(confirmation)) {
+            throw new IllegalArgumentException("bulk_delete_messages requires confirmation to equal CONFIRM");
+        }
+    }
+
+    private String requireSnowflake(String value, String name) {
+        require(value, name);
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d+")) {
+            throw new IllegalArgumentException(name + " must be a Discord snowflake");
+        }
+        return trimmed;
+    }
     private void requireReactionInputs(String channelId, String messageId, String emoji) {
         require(channelId, "channelId");
         require(messageId, "messageId");

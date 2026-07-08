@@ -175,7 +175,7 @@ public class AdvancedChannelService {
                 throw new IllegalArgumentException("Each channel position requires id");
             }
             Map<String, Object> position = new LinkedHashMap<>();
-            position.put("id", id.asText().trim());
+            position.put("id", requireSnowflake(id.asText(), "id"));
             if (item.has("position") && !item.get("position").isNull()) {
                 JsonNode positionNode = item.get("position");
                 if (!positionNode.isIntegralNumber() || !positionNode.canConvertToInt()) {
@@ -192,11 +192,20 @@ public class AdvancedChannelService {
             }
             if (item.has("parent_id")) {
                 JsonNode parentId = item.get("parent_id");
-                position.put("parent_id", parentId == null || parentId.isNull() || parentId.asText().isBlank() ? null : parentId.asText().trim());
+                position.put("parent_id", parentId == null || parentId.isNull() || parentId.asText().isBlank() ? null : requireSnowflake(parentId.asText(), "parent_id"));
             }
             positions.add(position);
         }
         return positions;
+    }
+
+    private String requireSnowflake(String value, String name) {
+        require(value, name);
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d+")) {
+            throw new IllegalArgumentException(name + " must be a Discord snowflake");
+        }
+        return trimmed;
     }
 
     private Map<String, Object> buildMediaChannelPayload(String name,

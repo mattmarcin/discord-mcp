@@ -37,7 +37,7 @@ class AdvancedChannelServiceTest {
 
         service.bulkUpdateChannelPositions(
                 null,
-                "[{\"id\":\"channel\",\"position\":2,\"lock_permissions\":true,\"parent_id\":\"parent\"}]",
+                "[{\"id\":\"123\",\"position\":2,\"lock_permissions\":true,\"parent_id\":\"456\"}]",
                 "ignored audit reason");
 
         RecordingDiscordApiClient.RecordedRequest request = client.last();
@@ -46,10 +46,10 @@ class AdvancedChannelServiceTest {
         assertThat(request.auditLogReason()).isNull();
         List<Map<String, Object>> payload = (List<Map<String, Object>>) request.body();
         assertThat(payload).hasSize(1);
-        assertThat(payload.get(0)).containsEntry("id", "channel");
+        assertThat(payload.get(0)).containsEntry("id", "123");
         assertThat(payload.get(0)).containsEntry("position", 2);
         assertThat(payload.get(0)).containsEntry("lock_permissions", true);
-        assertThat(payload.get(0)).containsEntry("parent_id", "parent");
+        assertThat(payload.get(0)).containsEntry("parent_id", "456");
     }
 
     @Test
@@ -59,10 +59,24 @@ class AdvancedChannelServiceTest {
 
         assertThatThrownBy(() -> service.bulkUpdateChannelPositions(
                 null,
-                "[{\"id\":\"channel\",\"position\":\"abc\",\"lock_permissions\":\"nope\"}]",
+                "[{\"id\":\"123\",\"position\":\"abc\",\"lock_permissions\":\"nope\"}]",
                 null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("position must be an integer");
+        assertThat(client.records).isEmpty();
+    }
+
+    @Test
+    void bulkUpdateChannelPositionsRejectsInvalidIdsBeforeMutation() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{}");
+        AdvancedChannelService service = new AdvancedChannelService(client, new GuildResolver("guild"), objectMapper);
+
+        assertThatThrownBy(() -> service.bulkUpdateChannelPositions(
+                null,
+                "[{\"id\":\"channel\",\"position\":2}]",
+                null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("id must be a Discord snowflake");
         assertThat(client.records).isEmpty();
     }
 

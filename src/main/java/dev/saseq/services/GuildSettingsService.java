@@ -7,6 +7,10 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -160,8 +164,11 @@ public class GuildSettingsService {
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
         String resolvedGuildId = guildResolver.resolveGuildId(guildId);
         Map<String, Object> payload = new LinkedHashMap<>();
-        putNullable(payload, "invites_disabled_until", invitesDisabledUntil);
-        putNullable(payload, "dms_disabled_until", dmsDisabledUntil);
+        putIncidentTimestamp(payload, "invites_disabled_until", invitesDisabledUntil);
+        putIncidentTimestamp(payload, "dms_disabled_until", dmsDisabledUntil);
+        if (payload.isEmpty()) {
+            throw new IllegalArgumentException("At least one incident action timestamp must be provided");
+        }
         DiscordApiResponse response = discordApiClient.request("PUT", "/guilds/" + resolvedGuildId + "/incident-actions", Map.of(), payload, reason);
         return "Updated guild incident actions for " + resolvedGuildId + ":\n" + response.body();
     }
@@ -225,6 +232,32 @@ public class GuildSettingsService {
         }
     }
 
+    private void putIncidentTimestamp(Map<String, Object> payload, String key, String value) {
+        if (value == null) {
+            return;
+        }
+        if (value.isBlank()) {
+            payload.put(key, null);
+            return;
+        }
+        Instant timestamp = parseIncidentTimestamp(value, key);
+        Instant now = Instant.now();
+        if (timestamp.isBefore(now)) {
+            throw new IllegalArgumentException(key + " must be in the future or blank to clear");
+        }
+        if (timestamp.isAfter(now.plus(Duration.ofHours(24)))) {
+            throw new IllegalArgumentException(key + " must be within 24 hours");
+        }
+        payload.put(key, DateTimeFormatter.ISO_INSTANT.format(timestamp));
+    }
+
+    private Instant parseIncidentTimestamp(String value, String key) {
+        try {
+            return DateTimeFormatter.ISO_DATE_TIME.parse(value.trim(), Instant::from);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(key + " must be an ISO8601 timestamp");
+        }
+    }
     private void putInteger(Map<String, Object> payload, String key, String value) {
         if (!isBlank(value)) {
             payload.put(key, Integer.parseInt(value.trim()));

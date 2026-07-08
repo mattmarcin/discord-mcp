@@ -113,15 +113,15 @@ public class InviteService {
             @ToolParam(description = "Whether members get temporary membership", required = false) String temporary,
             @ToolParam(description = "Force creation of a unique invite code", required = false) String unique,
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
-        validateChannelId(channelId);
-        List<String> parsedRoleIds = parseDelimited(roleIds);
+        String resolvedChannelId = validateChannelId(channelId);
+        List<String> parsedRoleIds = parseDelimitedSnowflakes(roleIds, "roleIds");
         if (parsedRoleIds.isEmpty()) {
             throw new IllegalArgumentException("roleIds cannot be empty");
         }
         Map<String, Object> payload = buildInvitePayload(maxAge, maxUses, temporary, unique);
         payload.put("role_ids", parsedRoleIds);
-        DiscordApiResponse response = discordApiClient.request("POST", "/channels/" + channelId + "/invites", Map.of(), payload, reason);
-        return "Created role-granting invite for channel " + channelId + ":\n" + response.body();
+        DiscordApiResponse response = discordApiClient.request("POST", "/channels/" + resolvedChannelId + "/invites", Map.of(), payload, reason);
+        return "Created role-granting invite for channel " + resolvedChannelId + ":\n" + response.body();
     }
 
     @Tool(name = "create_targeted_invite", description = "Create a targeted invite for a provided CSV list of user IDs when Discord permits targeted community invites")
@@ -134,16 +134,16 @@ public class InviteService {
             @ToolParam(description = "Whether members get temporary membership", required = false) String temporary,
             @ToolParam(description = "Force creation of a unique invite code", required = false) String unique,
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
-        validateChannelId(channelId);
-        List<String> parsedUserIds = parseDelimited(userIds);
+        String resolvedChannelId = validateChannelId(channelId);
+        List<String> parsedUserIds = parseDelimitedSnowflakes(userIds, "userIds");
         if (parsedUserIds.isEmpty()) {
             throw new IllegalArgumentException("userIds cannot be empty");
         }
         Map<String, Object> payload = buildInvitePayload(maxAge, maxUses, temporary, unique);
         Map<String, String> fields = Map.of("payload_json", toJson(payload));
         Map<String, byte[]> files = Map.of("target_users_file", buildUserCsv(parsedUserIds).getBytes(StandardCharsets.UTF_8));
-        DiscordApiResponse response = discordApiClient.multipart("POST", "/channels/" + channelId + "/invites", Map.of(), fields, files, reason);
-        return "Created targeted invite for channel " + channelId + ":\n" + response.body();
+        DiscordApiResponse response = discordApiClient.multipart("POST", "/channels/" + resolvedChannelId + "/invites", Map.of(), fields, files, reason);
+        return "Created targeted invite for channel " + resolvedChannelId + ":\n" + response.body();
     }
 
     @Tool(name = "list_invites", description = "List all active invites on the server with their statistics")
@@ -224,10 +224,8 @@ public class InviteService {
         return payload;
     }
 
-    private void validateChannelId(String channelId) {
-        if (channelId == null || channelId.isBlank()) {
-            throw new IllegalArgumentException("channelId cannot be null");
-        }
+    private String validateChannelId(String channelId) {
+        return requireSnowflake(channelId, "channelId");
     }
 
     private void putInteger(Map<String, Object> payload, String key, String value) {
@@ -250,6 +248,30 @@ public class InviteService {
             return;
         }
         throw new IllegalArgumentException(key + " must be true or false");
+    }
+
+    private List<String> parseDelimitedSnowflakes(String value, String name) {
+        List<String> values = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return values;
+        }
+        for (String part : value.split("[,\\r\\n]+")) {
+            if (!part.isBlank()) {
+                values.add(requireSnowflake(part, name));
+            }
+        }
+        return values;
+    }
+
+    private String requireSnowflake(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " cannot be null");
+        }
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d+")) {
+            throw new IllegalArgumentException(name + " must contain Discord snowflakes");
+        }
+        return trimmed;
     }
 
     private List<String> parseDelimited(String value) {

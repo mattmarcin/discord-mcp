@@ -5,6 +5,7 @@ import dev.saseq.services.support.GuildResolver;
 import dev.saseq.services.support.PermissionParser;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,7 +86,6 @@ class GuildPlanningServiceTest {
         assertThat(createRole.auditLogReason()).isEqualTo("audit");
     }
 
-
     @Test
     @SuppressWarnings("unchecked")
     void ensurePermissionOverwritePreservesExistingDenyWhenOnlyAllowChanges() {
@@ -105,6 +105,55 @@ class GuildPlanningServiceTest {
         assertThat(payload).containsEntry("allow", "16");
         assertThat(payload).containsEntry("deny", "8");
     }
+
+    @Test
+    void ensureCommunitySetupNoFieldsDoesNotEnableCommunity() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{\"features\":[]}");
+        GuildPlanningService service = service(client);
+
+        String result = service.ensureCommunitySetup(null, null, null, null, null, null, null, null, "audit");
+
+        assertThat(result).contains("\"status\":\"unchanged\"");
+        assertThat(client.records).hasSize(1);
+        RecordingDiscordApiClient.RecordedRequest request = client.last();
+        assertThat(request.method()).isEqualTo("GET");
+        assertThat(request.path()).isEqualTo("/guilds/123");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ensureCommunitySetupDescriptionDoesNotEnableCommunity() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{\"features\":[]}", "{}");
+        GuildPlanningService service = service(client);
+
+        service.ensureCommunitySetup(null, null, null, null, null, "A server", null, "false", "audit");
+
+        assertThat(client.records).hasSize(2);
+        RecordingDiscordApiClient.RecordedRequest request = client.last();
+        assertThat(request.method()).isEqualTo("PATCH");
+        assertThat(request.path()).isEqualTo("/guilds/123");
+        Map<String, Object> payload = (Map<String, Object>) request.body();
+        assertThat(payload).containsEntry("description", "A server");
+        assertThat(payload).doesNotContainKey("features");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ensureCommunitySetupExplicitEnableAddsCommunityFeature() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{\"features\":[\"NEWS\"]}", "{}");
+        GuildPlanningService service = service(client);
+
+        service.ensureCommunitySetup(null, "111", "222", null, null, null, "true", "false", "audit");
+
+        assertThat(client.records).hasSize(2);
+        RecordingDiscordApiClient.RecordedRequest request = client.last();
+        assertThat(request.method()).isEqualTo("PATCH");
+        Map<String, Object> payload = (Map<String, Object>) request.body();
+        assertThat(payload).containsEntry("rules_channel_id", "111");
+        assertThat(payload).containsEntry("public_updates_channel_id", "222");
+        assertThat((List<String>) payload.get("features")).containsExactly("NEWS", "COMMUNITY");
+    }
+
     private GuildPlanningService service(RecordingDiscordApiClient client) {
         return new GuildPlanningService(client, new GuildResolver("123"), objectMapper, new PermissionParser());
     }

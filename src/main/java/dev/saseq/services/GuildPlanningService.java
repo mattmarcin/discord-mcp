@@ -227,7 +227,7 @@ public class GuildPlanningService {
         return toJson(done("updated", "permission_overwrite", payload));
     }
 
-    @Tool(name = "ensure_community_setup", description = "Ensure Discord Community setup fields without destructive changes")
+    @Tool(name = "ensure_community_setup", description = "Ensure Discord Community setup fields without destructive changes; enabling COMMUNITY requires explicit enableCommunity=true")
     public String ensureCommunitySetup(
             @ToolParam(description = "Discord server ID", required = false) String guildId,
             @ToolParam(description = "Rules channel ID", required = false) String rulesChannelId,
@@ -235,11 +235,12 @@ public class GuildPlanningService {
             @ToolParam(description = "Safety alerts channel ID", required = false) String safetyAlertsChannelId,
             @ToolParam(description = "Preferred locale", required = false) String preferredLocale,
             @ToolParam(description = "Server description", required = false) String description,
+            @ToolParam(description = "Whether to explicitly enable COMMUNITY; requires rules and public updates channels", required = false) String enableCommunity,
             @ToolParam(description = "If true, report the planned change without mutating", required = false) String dryRun,
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
         String resolvedGuildId = requireSnowflake(guildResolver.resolveGuildId(guildId), "guildId");
         JsonNode guild = getJson("/guilds/" + resolvedGuildId, Map.of());
-        Map<String, Object> payload = buildCommunityPayload(guild, rulesChannelId, publicUpdatesChannelId, safetyAlertsChannelId, preferredLocale, description);
+        Map<String, Object> payload = buildCommunityPayload(guild, rulesChannelId, publicUpdatesChannelId, safetyAlertsChannelId, preferredLocale, description, enableCommunity);
         if (payload.isEmpty()) {
             return toJson(done("unchanged", "community", Map.of()));
         }
@@ -352,7 +353,8 @@ public class GuildPlanningService {
                 text(communityPlan, "public_updates_channel_id"),
                 text(communityPlan, "safety_alerts_channel_id"),
                 text(communityPlan, "preferred_locale"),
-                text(communityPlan, "description"));
+                text(communityPlan, "description"),
+                text(communityPlan, "enable_community"));
         if (!payload.isEmpty()) {
             discordApiClient.request("PATCH", "/guilds/" + guildId, Map.of(), payload, reason);
             operations.add(done("updated", "community", payload));
@@ -439,20 +441,27 @@ public class GuildPlanningService {
                                                       String publicUpdatesChannelId,
                                                       String safetyAlertsChannelId,
                                                       String preferredLocale,
-                                                      String description) {
+                                                      String description,
+                                                      String enableCommunity) {
         Map<String, Object> payload = new LinkedHashMap<>();
         putNullableSnowflake(payload, "rules_channel_id", rulesChannelId, "rulesChannelId");
         putNullableSnowflake(payload, "public_updates_channel_id", publicUpdatesChannelId, "publicUpdatesChannelId");
         putNullableSnowflake(payload, "safety_alerts_channel_id", safetyAlertsChannelId, "safetyAlertsChannelId");
         putString(payload, "preferred_locale", preferredLocale);
         putString(payload, "description", description);
-        LinkedHashSet<String> features = new LinkedHashSet<>();
-        JsonNode existing = guild.path("features");
-        if (existing.isArray()) {
-            existing.forEach(feature -> features.add(feature.asText()));
+        Boolean shouldEnableCommunity = parseNullableBoolean(enableCommunity, "enableCommunity");
+        if (Boolean.TRUE.equals(shouldEnableCommunity)) {
+            if (rulesChannelId == null || rulesChannelId.isBlank() || publicUpdatesChannelId == null || publicUpdatesChannelId.isBlank()) {
+                throw new IllegalArgumentException("Enabling COMMUNITY requires rulesChannelId and publicUpdatesChannelId before mutation");
+            }
+            LinkedHashSet<String> features = new LinkedHashSet<>();
+            JsonNode existing = guild.path("features");
+            if (existing.isArray()) {
+                existing.forEach(feature -> features.add(feature.asText()));
+            }
+            features.add("COMMUNITY");
+            payload.put("features", new ArrayList<>(features));
         }
-        features.add("COMMUNITY");
-        payload.put("features", new ArrayList<>(features));
         return payload;
     }
 

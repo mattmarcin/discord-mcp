@@ -54,9 +54,21 @@ class AdvancedMessageServiceTest {
                 .mapToObj(Integer::toString)
                 .collect(Collectors.joining(","));
 
-        assertThatThrownBy(() -> service.bulkDeleteMessages("channel", ids, "audit reason"))
+        assertThatThrownBy(() -> service.bulkDeleteMessages("123", ids, "CONFIRM", "audit reason"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("2 to 100");
+        assertThat(client.records).isEmpty();
+    }
+
+    @Test
+    void bulkDeleteRequiresConfirmation() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{}");
+        AdvancedMessageService service = new AdvancedMessageService(client, objectMapper);
+        String ids = recentSnowflake(0) + "," + recentSnowflake(1);
+
+        assertThatThrownBy(() -> service.bulkDeleteMessages("123", ids, "nope", "audit reason"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("CONFIRM");
         assertThat(client.records).isEmpty();
     }
 
@@ -71,5 +83,11 @@ class AdvancedMessageServiceTest {
         assertThat(request.method()).isEqualTo("PUT");
         assertThat(request.path()).isEqualTo("/channels/channel/messages/pins/message");
         assertThat(request.auditLogReason()).isEqualTo("audit reason");
+    }
+
+    private String recentSnowflake(int increment) {
+        long discordEpochMillis = 1420070400000L;
+        long value = ((System.currentTimeMillis() - discordEpochMillis) << 22) + increment;
+        return Long.toUnsignedString(value);
     }
 }

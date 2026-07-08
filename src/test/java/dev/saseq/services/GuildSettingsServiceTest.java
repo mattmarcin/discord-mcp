@@ -3,6 +3,9 @@ package dev.saseq.services;
 import dev.saseq.services.support.GuildResolver;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -87,6 +90,36 @@ class GuildSettingsServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("rulesChannelId")
                 .hasMessageContaining("publicUpdatesChannelId");
+        assertThat(client.records).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void modifyGuildIncidentActionsAcceptsFutureTimestampWithin24Hours() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{}");
+        GuildSettingsService service = new GuildSettingsService(client, new GuildResolver("guild"));
+        String until = DateTimeFormatter.ISO_INSTANT.format(Instant.now().plus(Duration.ofHours(1)));
+
+        service.modifyGuildIncidentActions("guild", until, "", "audit reason");
+
+        RecordingDiscordApiClient.RecordedRequest request = client.last();
+        assertThat(request.method()).isEqualTo("PUT");
+        assertThat(request.path()).isEqualTo("/guilds/guild/incident-actions");
+        assertThat(request.auditLogReason()).isEqualTo("audit reason");
+        Map<String, Object> payload = payload(request);
+        assertThat(payload).containsEntry("invites_disabled_until", until);
+        assertThat(payload).containsEntry("dms_disabled_until", null);
+    }
+
+    @Test
+    void modifyGuildIncidentActionsRejectsTimestampBeyond24Hours() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("{}");
+        GuildSettingsService service = new GuildSettingsService(client, new GuildResolver("guild"));
+        String until = DateTimeFormatter.ISO_INSTANT.format(Instant.now().plus(Duration.ofHours(25)));
+
+        assertThatThrownBy(() -> service.modifyGuildIncidentActions("guild", until, null, "audit reason"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("within 24 hours");
         assertThat(client.records).isEmpty();
     }
 

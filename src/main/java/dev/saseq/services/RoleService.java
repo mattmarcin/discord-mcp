@@ -434,7 +434,7 @@ public class RoleService {
             @ToolParam(description = "Role position payload JSON array") String positionsJson,
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
         String resolvedGuildId = guildResolver.resolveGuildId(guildId);
-        JsonNode positions = parseJson(positionsJson, "positionsJson", true);
+        JsonNode positions = parseRolePositions(positionsJson);
         return discordApiClient.request("PATCH", "/guilds/" + resolvedGuildId + "/roles", Map.of(), positions, reason).body();
     }
 
@@ -452,9 +452,7 @@ public class RoleService {
             @ToolParam(description = "Unicode emoji", required = false) String unicodeEmoji,
             @ToolParam(description = "Reason for audit log", required = false) String reason) {
         String resolvedGuildId = guildResolver.resolveGuildId(guildId);
-        if (roleId == null || roleId.isBlank()) {
-            throw new IllegalArgumentException("roleId cannot be null");
-        }
+        String resolvedRoleId = requireSnowflake(roleId, "roleId");
         Map<String, Object> payload = new LinkedHashMap<>();
         putString(payload, "name", name);
         putString(payload, "permissions", permissions);
@@ -469,8 +467,8 @@ public class RoleService {
         if (payload.isEmpty()) {
             throw new IllegalArgumentException("At least one role field must be provided");
         }
-        ensureRoleManageableForRest(resolvedGuildId, roleId.trim());
-        return discordApiClient.request("PATCH", "/guilds/" + resolvedGuildId + "/roles/" + roleId.trim(), Map.of(), payload, reason).body();
+        ensureRoleManageableForRest(resolvedGuildId, resolvedRoleId);
+        return discordApiClient.request("PATCH", "/guilds/" + resolvedGuildId + "/roles/" + resolvedRoleId, Map.of(), payload, reason).body();
     }
 
     private void ensureRoleManageableForRest(String guildId, String roleId) {
@@ -493,6 +491,41 @@ public class RoleService {
         }
     }
 
+    private JsonNode parseRolePositions(String positionsJson) {
+        JsonNode positions = parseJson(positionsJson, "positionsJson", true);
+        if (positions.isEmpty()) {
+            throw new IllegalArgumentException("positionsJson must contain at least one role position");
+        }
+        for (JsonNode position : positions) {
+            if (!position.isObject()) {
+                throw new IllegalArgumentException("Each role position must be a JSON object");
+            }
+            JsonNode id = position.get("id");
+            if (id == null || id.asText().isBlank()) {
+                throw new IllegalArgumentException("Each role position requires id");
+            }
+            requireSnowflake(id.asText(), "id");
+            JsonNode positionValue = position.get("position");
+            if (positionValue == null || positionValue.isNull()) {
+                throw new IllegalArgumentException("Each role position requires position");
+            }
+            if (!positionValue.isIntegralNumber() || !positionValue.canConvertToInt()) {
+                throw new IllegalArgumentException("position must be an integer");
+            }
+        }
+        return positions;
+    }
+
+    private String requireSnowflake(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " cannot be null");
+        }
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d+")) {
+            throw new IllegalArgumentException(name + " must be a Discord snowflake");
+        }
+        return trimmed;
+    }
     private JsonNode parseJson(String json, String fieldName, boolean requireArray) {
         if (json == null || json.isBlank()) {
             throw new IllegalArgumentException(fieldName + " cannot be null");

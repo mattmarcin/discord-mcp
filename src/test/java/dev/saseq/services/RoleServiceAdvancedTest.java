@@ -18,7 +18,7 @@ class RoleServiceAdvancedTest {
         RecordingDiscordApiClient client = new RecordingDiscordApiClient("[]");
         RoleService service = new RoleService(null, client, new GuildResolver("guild"), objectMapper);
 
-        service.modifyRolePositions("guild", "[{\"id\":\"role1\",\"position\":2}]", "audit reason");
+        service.modifyRolePositions("guild", "[{\"id\":\"123\",\"position\":2}]", "audit reason");
 
         RecordingDiscordApiClient.RecordedRequest request = client.last();
         assertThat(request.method()).isEqualTo("PATCH");
@@ -26,8 +26,30 @@ class RoleServiceAdvancedTest {
         assertThat(request.auditLogReason()).isEqualTo("audit reason");
         JsonNode payload = (JsonNode) request.body();
         assertThat(payload.isArray()).isTrue();
-        assertThat(payload.get(0).get("id").asText()).isEqualTo("role1");
+        assertThat(payload.get(0).get("id").asText()).isEqualTo("123");
         assertThat(payload.get(0).get("position").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void modifyRolePositionsRejectsInvalidIdsBeforeMutation() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("[]");
+        RoleService service = new RoleService(null, client, new GuildResolver("guild"), objectMapper);
+
+        assertThatThrownBy(() -> service.modifyRolePositions("guild", "[{\"id\":\"role1\",\"position\":2}]", "audit reason"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("id must be a Discord snowflake");
+        assertThat(client.records).isEmpty();
+    }
+
+    @Test
+    void modifyRolePositionsRejectsMissingPositionBeforeMutation() {
+        RecordingDiscordApiClient client = new RecordingDiscordApiClient("[]");
+        RoleService service = new RoleService(null, client, new GuildResolver("guild"), objectMapper);
+
+        assertThatThrownBy(() -> service.modifyRolePositions("guild", "[{\"id\":\"123\"}]", "audit reason"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires position");
+        assertThat(client.records).isEmpty();
     }
 
     @Test
@@ -38,7 +60,7 @@ class RoleServiceAdvancedTest {
 
         service.editRoleAdvanced(
                 "guild",
-                "role1",
+                "123",
                 "Mods",
                 "8",
                 "16711680",
@@ -51,7 +73,7 @@ class RoleServiceAdvancedTest {
 
         RecordingDiscordApiClient.RecordedRequest request = client.last();
         assertThat(request.method()).isEqualTo("PATCH");
-        assertThat(request.path()).isEqualTo("/guilds/guild/roles/role1");
+        assertThat(request.path()).isEqualTo("/guilds/guild/roles/123");
         assertThat(request.auditLogReason()).isEqualTo("audit reason");
         Map<String, Object> payload = (Map<String, Object>) request.body();
         assertThat(payload).containsEntry("name", "Mods");
@@ -69,7 +91,7 @@ class RoleServiceAdvancedTest {
         RecordingDiscordApiClient client = new RecordingDiscordApiClient();
         RoleService service = new RoleService(null, client, new GuildResolver("guild"), objectMapper);
 
-        assertThatThrownBy(() -> service.editRoleAdvanced("guild", "role1", null, null, null, null, null, null, null, null, null))
+        assertThatThrownBy(() -> service.editRoleAdvanced("guild", "123", null, null, null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("At least one role field");
         assertThat(client.records).isEmpty();

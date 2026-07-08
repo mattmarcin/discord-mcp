@@ -54,6 +54,8 @@ export SPRING_PROFILES_ACTIVE=http
 > Raw user OAuth tokens, incoming interactions, application commands, Social SDK, RPC, and voice media transport are intentionally not exposed as MCP tools.
 > Voice state patch tools follow Discord stage-channel caveats and do not disconnect users.
 > Guild planning tools are non-destructive by design and reject delete or remove operations in layout plans.
+> `ensure_community_setup` only enables `COMMUNITY` when `enableCommunity` is explicitly `true`.
+> `bulk_delete_messages` requires the exact confirmation token `CONFIRM`.
 
 #### 2) Run the Docker container
 ```bash
@@ -460,7 +462,7 @@ Remote MCP Connector:
 - [`ensure_text_channel`](): Ensure a text channel exists without destructive changes
 - [`ensure_voice_channel`](): Ensure a voice channel exists without destructive changes
 - [`ensure_permission_overwrite`](): Ensure a channel permission overwrite exists without destructive changes
-- [`ensure_community_setup`](): Ensure Community setup fields without destructive changes
+- [`ensure_community_setup`](): Ensure Community setup fields without destructive changes; enabling `COMMUNITY` requires `enableCommunity=true`
 - [`ensure_onboarding_setup`](): Ensure onboarding setup fields without destructive changes
 
 >If `DISCORD_GUILD_ID` is set, the `guildId` parameter becomes optional for all tools above.
